@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>英语词组消消乐 · 手机版</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: linear-gradient(135deg, #fff9c4, #e3f2fd);
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+      padding: 15px;
+      min-height: 100vh;
+    }
+    h1 {
+      text-align: center;
+      color: #d32f2f;
+      font-size: 24px;
+      margin: 10px 0;
+      font-weight: bold;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin: 12px 0;
+    }
+    select, button {
+      padding: 8px 12px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      background: white;
+    }
+    button {
+      background: #4caf50;
+      color: white;
+    }
+    button#pauseBtn {
+      background: #ff9800;
+    }
+
+    #timeDisplay {
+      text-align: center;
+      font-size: 20px;
+      color: #1976d2;
+      margin: 10px 0;
+      font-weight: bold;
+    }
+
+    .grid {
+      display: grid;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .card {
+      height: 80px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      font-size: 16px;
+      font-weight: bold;
+      text-align: center;
+      padding: 8px;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      word-break: break-word;
+    }
+    .card.selected {
+      transform: scale(1.03);
+      box-shadow: 0 6px 14px rgba(255,152,0,0.4);
+    }
+    .card.matched {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .card.hidden {
+      color: transparent !important;
+    }
+    .card.hidden::after {
+      content: "?";
+      color: #999;
+      font-weight: bold;
+    }
+
+    .result-panel {
+      margin-top: 20px;
+      padding: 20px;
+      background: rgba(255,255,255,0.9);
+      border-radius: 16px;
+      text-align: center;
+      display: none;
+    }
+    .error-list {
+      text-align: left;
+      max-height: 200px;
+      overflow-y: auto;
+      margin-top: 15px;
+      padding: 10px;
+      background: #ffebee;
+      border-radius: 10px;
+    }
+    .error-list li {
+      margin: 8px 0;
+      line-height: 1.4;
+      color: #c62828;
+    }
+    .error-list strong {
+      color: #d32f2f;
+    }
+  </style>
+</head>
+<body>
+  <h1>英语词组消消乐 · 手机版</h1>
+
+  <div class="controls">
+    <select id="gradeSelect">
+      <option value="3">三年级</option>
+      <option value="4">四年级</option>
+      <option value="5">五年级</option>
+      <option value="6">六年级</option>
+    </select>
+    <select id="termSelect">
+      <option value="上册">上册</option>
+      <option value="下册">下册</option>
+    </select>
+    <button onclick="startNewGame()">开始游戏</button>
+    <button id="pauseBtn" onclick="togglePause()" style="display:none;">⏸ 暂停</button>
+  </div>
+
+  <div id="timeDisplay">准备开始...</div>
+  <div class="grid" id="gameGrid"></div>
+
+  <div class="result-panel" id="resultPanel">
+    <h2 style="color:#2e7d32;">🎉 恭喜通关！</h2>
+    <p>用时: <span id="finalTime">--</span></p>
+    <p>错误记录：</p>
+    <ul class="error-list" id="errorList"></ul>
+    <button onclick="startNewGame()" style="margin-top:15px;">再玩一次</button>
+  </div>
+
+  <script>
+    // 精简词库（每册12对，适合手机）
+    const WORDS = {
+      "3": {
+        "上册": [["hello", "你好"], ["goodbye", "再见"], ["I'm", "我是"], ["what's your name", "你叫什么名字"], ["my name is", "我的名字是"], ["good morning", "早上好"], ["good afternoon", "下午好"], ["father", "爸爸"], ["mother", "妈妈"], ["brother", "兄弟"], ["sister", "姐妹"], ["family", "家庭"]],
+        "下册": [["apple", "苹果"], ["banana", "香蕉"], ["watermelon", "西瓜"], ["strawberry", "草莓"], ["elephant", "大象"], ["monkey", "猴子"], ["panda", "熊猫"], ["tiger", "老虎"], ["giraffe", "长颈鹿"], ["funny", "滑稽的"], ["small", "小的"], ["big", "大的"]]
+      },
+      "4": {
+        "上册": [["Chinese book", "语文书"], ["English book", "英语书"], ["math book", "数学书"], ["schoolbag", "书包"], ["notebook", "笔记本"], ["pencil box", "铅笔盒"], ["classroom", "教室"], ["teacher's desk", "讲台"], ["computer", "计算机"], ["window", "窗户"], ["door", "门"], ["light", "灯"]],
+        "下册": [["first floor", "一楼"], ["second floor", "二楼"], ["library", "图书馆"], ["playground", "操场"], ["art room", "美术教室"], ["music room", "音乐教室"], ["go to school", "上学"], ["go home", "回家"], ["get up", "起床"], ["go to bed", "上床睡觉"], ["have lunch", "吃午餐"], ["do homework", "做作业"]]
+      },
+      "5": {
+        "上册": [["young", "年轻的"], ["funny", "滑稽的"], ["tall", "高的"], ["strong", "强壮的"], ["kind", "和蔼的"], ["strict", "严格的"], ["Monday", "星期一"], ["Tuesday", "星期二"], ["Wednesday", "星期三"], ["Thursday", "星期四"], ["Friday", "星期五"], ["watch TV", "看电视"]],
+        "下册": [["spring", "春天"], ["summer", "夏天"], ["autumn", "秋天"], ["winter", "冬天"], ["fly kites", "放风筝"], ["swim", "游泳"], ["make a snowman", "堆雪人"], ["plant trees", "植树"], ["go on a picnic", "去野餐"], ["pick apples", "摘苹果"], ["go shopping", "购物"], ["take a trip", "去旅行"]]
+      },
+      "6": {
+        "上册": [["post office", "邮局"], ["bookstore", "书店"], ["cinema", "电影院"], ["hospital", "医院"], ["restaurant", "餐馆"], ["turn left", "左转"], ["turn right", "右转"], ["go straight", "直走"], ["by plane", "乘飞机"], ["by taxi", "乘出租车"], ["by subway", "乘地铁"], ["on foot", "步行"]],
+        "下册": [["dinosaur", "恐龙"], ["how tall", "多高"], ["last weekend", "上周末"], ["stayed at home", "待在家里"], ["washed clothes", "洗衣服"], ["cleaned the room", "打扫房间"], ["played football", "踢足球"], ["watched TV", "看电视"], ["read a book", "读书"], ["saw a film", "看电影"], ["went camping", "去露营"], ["rode a bike", "骑自行车"]]
+      }
+    };
+
+    // 游戏状态
+    let cards = [];
+    let selected = [];
+    let matched = 0;
+    let errors = [];
+    let startTime;
+    let timer;
+    let isPaused = false;
+
+    // 自动设置列数（根据屏幕宽度）
+    function setGridColumns() {
+      const width = window.innerWidth;
+      const cols = width < 400 ? 3 : width < 600 ? 4 : 5;
+      document.getElementById('gameGrid').style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    }
+
+    function startNewGame() {
+      const grade = document.getElementById('gradeSelect').value;
+      const term = document.getElementById('termSelect').value;
+      const pairs = WORDS[grade][term] || [];
+      
+      if (pairs.length === 0) {
+        alert("暂无数据");
+        return;
+      }
+
+      // 构建卡片
+      let list = [];
+      pairs.forEach(p => {
+        list.push({ word: p[0], pair: JSON.stringify(p), type: 'en', original: p });
+        list.push({ word: p[1], pair: JSON.stringify(p), type: 'zh', original: p });
+      });
+      list.sort(() => Math.random() - 0.5);
+
+      cards = list.map(c => ({ ...c, matched: false, selected: false }));
+      selected = [];
+      matched = 0;
+      errors = [];
+      isPaused = false;
+      startTime = Date.now();
+
+      render();
+      document.getElementById('resultPanel').style.display = 'none';
+      document.getElementById('pauseBtn').style.display = 'inline-block';
+      document.getElementById('pauseBtn').textContent = '⏸ 暂停';
+      updateTime();
+    }
+
+    function render() {
+      const grid = document.getElementById('gameGrid');
+      grid.innerHTML = '';
+      cards.forEach((card, i) => {
+        const el = document.createElement('div');
+        el.className = 'card';
+        if (card.matched) el.classList.add('matched');
+        if (card.selected) el.classList.add('selected');
+        if (isPaused) el.classList.add('hidden');
+        el.textContent = card.word;
+        el.onclick = () => flip(i);
+        grid.appendChild(el);
+      });
+    }
+
+    function flip(index) {
+      if (isPaused || cards[index].matched || cards[index].selected || selected.length >= 2) return;
+      
+      cards[index].selected = true;
+      selected.push(index);
+      render();
+
+      if (selected.length === 2) {
+        setTimeout(checkMatch, 600);
+      }
+    }
+
+    function checkMatch() {
+      const [i1, i2] = selected;
+      const match = cards[i1].pair === cards[i2].pair;
+
+      if (match) {
+        cards[i1].matched = true;
+        cards[i2].matched = true;
+        matched += 2;
+        if (matched === cards.length) finishGame();
+      } else {
+        errors.push({
+          s1: cards[i1].word,
+          s2: cards[i2].word,
+          c1: cards[i1].original[0],
+          c2: cards[i1].original[1]
+        });
+        // 1秒后取消选择
+        setTimeout(() => {
+          cards[i1].selected = false;
+          cards[i2].selected = false;
+          selected = [];
+          render();
+        }, 1000);
+      }
+      selected = [];
+    }
+
+    function updateTime() {
+      if (matched >= cards.length || isPaused) return;
+      const t = Math.floor((Date.now() - startTime) / 1000);
+      const m = String(Math.floor(t / 60)).padStart(2, '0');
+      const s = String(t % 60).padStart(2, '0');
+      document.getElementById('timeDisplay').textContent = `⏱ ${m}:${s}`;
+      timer = setTimeout(updateTime, 1000);
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      const btn = document.getElementById('pauseBtn');
+      if (isPaused) {
+        clearTimeout(timer);
+        btn.textContent = '▶ 继续';
+      } else {
+        startTime = Date.now() - getElapsedMs();
+        updateTime();
+        btn.textContent = '⏸ 暂停';
+      }
+      render(); // 切换隐藏/显示
+    }
+
+    function getElapsedMs() {
+      const text = document.getElementById('timeDisplay').textContent;
+      const match = text.match(/(\d+):(\d+)/);
+      if (match) {
+        return (parseInt(match[1]) * 60 + parseInt(match[2])) * 1000;
+      }
+      return 0;
+    }
+
+    function finishGame() {
+      clearTimeout(timer);
+      document.getElementById('finalTime').textContent = document.getElementById('timeDisplay').textContent.replace('⏱ ', '');
+      
+      const list = document.getElementById('errorList');
+      list.innerHTML = '';
+      if (errors.length === 0) {
+        list.innerHTML = '<li>🌟 全对！太棒了！</li>';
+      } else {
+        const seen = new Set();
+        errors.forEach(e => {
+          const key = e.s1 + '|' + e.s2;
+          if (!seen.has(key)) {
+            seen.add(key);
+            const li = document.createElement('li');
+            li.innerHTML = `❌ 你选了: <strong>${e.s1}</strong> ↔ <strong>${e.s2}</strong><br>（正确: ${e.c1} ↔ ${e.c2}）`;
+            list.appendChild(li);
+          }
+        });
+      }
+      document.getElementById('resultPanel').style.display = 'block';
+      document.getElementById('pauseBtn').style.display = 'none';
+    }
+
+    // 初始化
+    window.onload = () => {
+      setGridColumns();
+      window.addEventListener('resize', setGridColumns);
+    };
+  </script>
+</body>
+</html>
